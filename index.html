@@ -1,0 +1,218 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repérage chantier</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f0f2f5;
+  margin: 20px;
+}
+button, input {
+  padding: 12px;
+  margin: 5px;
+  font-size: 16px;
+}
+button {
+  cursor: pointer;
+}
+#zone {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  touch-action: none;
+  user-select: none;
+}
+#photo {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  pointer-events: none;
+}
+.point {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  background: red;
+  color: white;
+  border: 2px solid white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  touch-action: none;
+}
+.point.valide {
+  background: green;
+}
+textarea {
+  width: 95%;
+  height: 120px;
+  font-size: 16px;
+}
+</style>
+</head>
+<body>
+
+<h1>Repérage chantier</h1>
+
+<input type="file" id="fichier" accept="image/*">
+
+<div>
+  <button onclick="ajouter()">Ajouter un point</button>
+  <button onclick="valider()">Valider le point</button>
+  <button onclick="supprimer()">Supprimer le point</button>
+  <button onclick="copier()">Copier les coordonnées</button>
+</div>
+
+<p id="info">Importez une photo pour commencer.</p>
+
+<div id="zone">
+  <img id="photo" draggable="false">
+</div>
+
+<h3>Coordonnées des points</h3>
+<textarea id="resultat" readonly></textarea>
+
+<script>
+const zone = document.getElementById("zone");
+const photo = document.getElementById("photo");
+const resultat = document.getElementById("resultat");
+const info = document.getElementById("info");
+
+let points = [];
+let actif = null;
+let compteur = 0;
+let imageChargee = false;
+let urlPhoto = null;
+
+document.getElementById("fichier").onchange = function(e) {
+  const fichier = e.target.files[0];
+  if (!fichier) return;
+
+  points.forEach(p => p.el.remove());
+  points = [];
+  actif = null;
+  compteur = 0;
+  imageChargee = false;
+
+  if (urlPhoto) URL.revokeObjectURL(urlPhoto);
+  urlPhoto = URL.createObjectURL(fichier);
+
+  photo.onload = function() {
+    imageChargee = true;
+    info.textContent = "Cliquez sur Ajouter un point.";
+  };
+
+  photo.src = urlPhoto;
+  actualiser();
+};
+
+function ajouter() {
+  if (!imageChargee) {
+    alert("Importez d'abord une photo.");
+    return;
+  }
+
+  const el = document.createElement("div");
+  el.className = "point";
+
+  const p = {
+    numero: ++compteur,
+    x: 50,
+    y: 50,
+    valide: false,
+    el: el
+  };
+
+  el.textContent = p.numero;
+  zone.appendChild(el);
+  points.push(p);
+  actif = p;
+
+  el.onpointerdown = function(e) {
+    e.preventDefault();
+    actif = p;
+    el.setPointerCapture(e.pointerId);
+    actualiser();
+  };
+
+  el.onpointermove = function(e) {
+    if (!el.hasPointerCapture(e.pointerId)) return;
+
+    const r = photo.getBoundingClientRect();
+
+    p.x = Math.max(0, Math.min(100,
+      (e.clientX - r.left) / r.width * 100));
+
+    p.y = Math.max(0, Math.min(100,
+      (e.clientY - r.top) / r.height * 100));
+
+    p.valide = false;
+    actualiser();
+  };
+
+  actualiser();
+}
+
+function valider() {
+  if (!actif) return;
+  actif.valide = true;
+  actualiser();
+}
+
+function supprimer() {
+  if (!actif) return;
+  actif.el.remove();
+  points = points.filter(p => p !== actif);
+  actif = null;
+  actualiser();
+}
+
+function actualiser() {
+  points.forEach(p => {
+    p.el.style.left = p.x + "%";
+    p.el.style.top = p.y + "%";
+    p.el.classList.toggle("valide", p.valide);
+    p.el.style.outline =
+      p === actif ? "2px solid black" : "none";
+  });
+
+  resultat.value = points.map(p =>
+    "Point " + p.numero +
+    " : X = " + p.x.toFixed(2) + "%" +
+    " | Y = " + p.y.toFixed(2) + "%" +
+    (p.valide ? " (validé)" : " (non validé)")
+  ).join("\n");
+
+  if (actif) {
+    info.textContent = "Point sélectionné : " +
+      actif.numero + " | X : " +
+      actif.x.toFixed(2) + "% | Y : " +
+      actif.y.toFixed(2) + "%";
+  } else if (imageChargee) {
+    info.textContent = "Aucun point sélectionné.";
+  }
+}
+
+async function copier() {
+  try {
+    await navigator.clipboard.writeText(resultat.value);
+    alert("Coordonnées copiées !");
+  } catch {
+    resultat.select();
+    if (document.execCommand("copy")) {
+      alert("Coordonnées copiées !");
+    } else {
+      alert("Appuyez sur Ctrl+C pour copier.");
+    }
+  }
+}
+</script>
+</body>
+</html>
